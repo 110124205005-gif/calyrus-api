@@ -8,20 +8,26 @@ let isFirebaseAdminReady = false;
 let firebaseInitError = null;
 
 function resolveCredential() {
-  // Option A: Individual environment variables (great for cloud deployment)
+  // Option A: Full service account JSON string (convenient for Render / cloud env vars)
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    return admin.credential.cert(parsed);
+  }
+
+  // Option B: Individual environment variables (recommended for Render)
   if (
     process.env.FIREBASE_PROJECT_ID &&
     process.env.FIREBASE_CLIENT_EMAIL &&
     process.env.FIREBASE_PRIVATE_KEY
   ) {
     return admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+      projectId: process.env.FIREBASE_PROJECT_ID.trim(),
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL.trim(),
       privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
     });
   }
 
-  // Option B: Local serviceAccountKey.json path
+  // Option C: Local serviceAccountKey.json file (excluded from Git)
   const rawPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './serviceAccountKey.json';
   const resolvedPath = path.isAbsolute(rawPath)
     ? rawPath
@@ -29,9 +35,8 @@ function resolveCredential() {
 
   if (!fs.existsSync(resolvedPath)) {
     throw new Error(
-      `Firebase service account file not found at "${resolvedPath}". ` +
-        'Download it from Firebase Console -> Project Settings -> Service accounts, ' +
-        'or set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in backend/.env.'
+      `Firebase credentials not configured. Place serviceAccountKey.json at "${resolvedPath}" ` +
+        'or set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in environment variables.'
     );
   }
 
@@ -52,10 +57,26 @@ try {
   console.error('[Firebase Admin Init Error]:', error.message);
 }
 
+/**
+ * Verify live Firestore connectivity with a lightweight read.
+ */
+async function verifyFirestoreConnection() {
+  if (!isFirebaseAdminReady || !db) {
+    return { connected: false, error: firebaseInitError || 'Firebase Admin not initialized' };
+  }
+  try {
+    await db.collection('students').limit(1).get();
+    return { connected: true, error: null };
+  } catch (err) {
+    return { connected: false, error: err.message };
+  }
+}
+
 module.exports = {
   admin,
   db,
   auth,
   isFirebaseAdminReady,
   firebaseInitError,
+  verifyFirestoreConnection,
 };

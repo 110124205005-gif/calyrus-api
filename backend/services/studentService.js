@@ -1,4 +1,5 @@
 const { admin, db } = require('../config/firebaseAdmin');
+const { logActivity } = require('./activityService');
 
 const COLLECTION = 'students';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -181,7 +182,17 @@ async function createStudent({ payload, uid }) {
 
   const docRef = await db.collection(COLLECTION).add(newRecord);
   const createdSnap = await docRef.get();
-  return formatStudentDoc(createdSnap);
+  const created = formatStudentDoc(createdSnap);
+
+  await logActivity({
+    action: 'CREATE',
+    entityType: 'student',
+    entityId: created.id,
+    description: `Registered student ${created.fullName} (${created.studentId})`,
+    actorUid: uid,
+  });
+
+  return created;
 }
 
 async function updateStudent({ id, payload, uid, role }) {
@@ -237,7 +248,17 @@ async function updateStudent({ id, payload, uid, role }) {
 
   await docRef.update(updates);
   const updatedSnap = await docRef.get();
-  return formatStudentDoc(updatedSnap);
+  const updated = formatStudentDoc(updatedSnap);
+
+  await logActivity({
+    action: 'UPDATE',
+    entityType: 'student',
+    entityId: updated.id,
+    description: `Updated student ${updated.fullName} (${updated.studentId})`,
+    actorUid: uid,
+  });
+
+  return updated;
 }
 
 async function deleteStudent({ id, uid, role }) {
@@ -254,6 +275,15 @@ async function deleteStudent({ id, uid, role }) {
   }
 
   await docRef.delete();
+
+  await logActivity({
+    action: 'DELETE',
+    entityType: 'student',
+    entityId: id,
+    description: `Deleted student ${existingData.fullName || ''} (${existingData.studentId})`,
+    actorUid: uid,
+  });
+
   return { id, studentId: existingData.studentId };
 }
 
