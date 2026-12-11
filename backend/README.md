@@ -87,4 +87,4 @@ curl http://localhost:5000/api/health
 5. Click **Create Web Service**.
 6. Once live, test `https://<your-render-url>/api/health` and set `VITE_API_URL=https://<your-render-url>` in your frontend environment.
 
-*(Live Render URL: Pending your Render Web Service creation — update this line with your actual `https://....onrender.com` URL after deploying.)*
+*(Live Backend URL: https://calyrus-api.vercel.app — verified `/api/health` returning `"firestoreConnected": true`.)*
