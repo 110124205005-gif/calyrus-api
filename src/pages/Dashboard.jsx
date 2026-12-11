@@ -17,7 +17,7 @@ import StudentForm from '../components/StudentForm';
 import ConfirmDialog from '../components/ConfirmDialog';
 
 export default function Dashboard() {
-  const { students, updateStudent, deleteStudent } = useStudents();
+  const { students, studentsLoading, studentsError, updateStudent, deleteStudent } = useStudents();
   const [editingStudent, setEditingStudent] = useState(null);
   const [deletingStudent, setDeletingStudent] = useState(null);
 
@@ -227,8 +227,13 @@ export default function Dashboard() {
           compact
           onEdit={(stu) => setEditingStudent(stu)}
           onDelete={(stu) => setDeletingStudent(stu)}
-          emptyTitle="No students registered yet"
-          emptyDescription="Add your first student to see live enrollment statistics and recent activity."
+          emptyTitle={studentsLoading ? 'Loading students...' : 'No students registered yet'}
+          emptyDescription={
+            studentsError ||
+            (studentsLoading
+              ? 'Syncing live student records from Cloud Firestore.'
+              : 'Add your first student to see live enrollment statistics and recent activity.')
+          }
         />
       </article>
 

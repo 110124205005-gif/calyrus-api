@@ -116,6 +116,15 @@ export default function StudentProfile() {
           </div>
 
           <div className="detail-item">
+            <div className="detail-item__label">Course / Section</div>
+            <div className="detail-item__value">
+              {[student.course, student.section ? `Sec ${student.section}` : '']
+                .filter(Boolean)
+                .join(' • ') || '—'}
+            </div>
+          </div>
+
+          <div className="detail-item">
             <div className="detail-item__label">Academic Year</div>
             <div className="detail-item__value">{student.academicYear}</div>
           </div>

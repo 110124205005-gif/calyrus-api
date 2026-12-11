@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { StudentProvider, useStudents } from './context/StudentContext';
+import ProtectedRoute from './components/ProtectedRoute';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import ConfirmDialog from './components/ConfirmDialog';
@@ -12,20 +14,13 @@ import StudentProfile from './pages/StudentProfile';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
+import Register from './pages/Register';
 
-function AppShell() {
-  const { auth, logout } = useStudents();
+function AuthenticatedLayout() {
+  const { logout } = useAuth();
+  const { showToast } = useStudents();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
-
-  if (!auth.isAuthenticated) {
-    return (
-      <>
-        <Login />
-        <ToastContainer />
-      </>
-    );
-  }
 
   return (
     <div className="app-shell">
@@ -53,19 +48,18 @@ function AppShell() {
 
       <ConfirmDialog
         isOpen={confirmLogout}
-        title="Sign Out of CALYRUS"
-        message="Are you sure you want to end your current session? Your student records remain safely saved."
+        title="Sign Out of Calyra"
+        message="Are you sure you want to end your current session? Your student records remain safely stored in Cloud Firestore."
         confirmLabel="Logout"
         variant="primary"
         onCancel={() => setConfirmLogout(false)}
-        onConfirm={() => {
+        onConfirm={async () => {
           setConfirmLogout(false);
           setSidebarOpen(false);
-          logout();
+          await logout();
+          showToast('Signed out successfully.');
         }}
       />
-
-      <ToastContainer />
     </div>
   );
 }
@@ -73,9 +67,23 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
-      <StudentProvider>
-        <AppShell />
-      </StudentProvider>
+      <AuthProvider>
+        <StudentProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route
+              path="/*"
+              element={
+                <ProtectedRoute>
+                  <AuthenticatedLayout />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+          <ToastContainer />
+        </StudentProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

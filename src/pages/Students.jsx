@@ -14,6 +14,8 @@ import ConfirmDialog from '../components/ConfirmDialog';
 export default function Students() {
   const {
     students,
+    studentsLoading,
+    studentsError,
     globalSearch,
     setGlobalSearch,
     updateStudent,
@@ -179,7 +181,14 @@ export default function Students() {
           compact={settings.theme?.compactTables}
           onEdit={(stu) => setEditingStudent(stu)}
           onDelete={(stu) => setDeletingStudent(stu)}
-          onClearFilters={clearFilters}
+          emptyTitle={studentsLoading ? 'Loading student records...' : 'No students found'}
+          emptyDescription={
+            studentsError ||
+            (studentsLoading
+              ? 'Fetching live records from Cloud Firestore.'
+              : 'Try adjusting your search or filter criteria, or register a new student.')
+          }
+          onClearFilters={studentsLoading ? null : clearFilters}
         />
       </article>
 

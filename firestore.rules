@@ -1,0 +1,221 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the Calyra / CALYRUS campus management application:
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, must equal userId, 1..128 chars)
+//   - fullName: string (required, 2..100 chars)
+//   - email: string (required, valid email format, 3..254 chars)
+//   - role: string (required, immutable on client update, 'staff' | 'admin'; client create must be 'staff')
+//   - createdAt: timestamp (required, immutable, recent on create)
+//
+// Collection: students
+// Document ID: {docId} (auto-generated Firestore document ID)
+// Fields:
+//   - fullName: string (required, 1..120 chars)
+//   - registerNumber: string (required, 1..50 chars)
+//   - studentId: string (required, 1..50 chars)
+//   - email: string (required, valid email format, 3..254 chars)
+//   - phone: string (required, 5..30 chars)
+//   - department: string (required, 1..100 chars)
+//   - course: string (optional, 0..100 chars)
+//   - academicYear: string (required, 1..30 chars)
+//   - year: string (required, 1..30 chars)
+//   - section: string (optional, 0..20 chars)
+//   - gender: string (required, 1..30 chars)
+//   - dob: string (required, 1..30 chars)
+//   - address: string (required, 1..500 chars)
+//   - profileImage: string (optional, 0..500000 chars)
+//   - status: string (required, 'Active' | 'Inactive')
+//   - ownerUid: string (required, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable, recent on create)
+//   - updatedAt: timestamp (required, recent on create/update)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if user has admin privileges via custom claims or server-managed user role
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length on a map/data object
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate optional string field (if present, must be string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return isValidString(email, 3, 254) &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate that a timestamp is recent (within the last 5 minutes and not in the future)
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged(userId) {
+      return request.resource.data.uid == userId;
+    }
+
+    // Ensure UID field is not modified on update
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in both create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let allowedFields = ['uid', 'fullName', 'email', 'role', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidString(data.uid, 1, 128) &&
+        data.uid == userId &&
+        isValidString(data.fullName, 2, 100) &&
+        isValidEmail(data.email) &&
+        data.role in ['staff', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      let requiredFields = [
+        'fullName', 'registerNumber', 'studentId', 'email', 'phone',
+        'department', 'academicYear', 'year', 'gender', 'dob',
+        'address', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+      ];
+      let allowedFields = [
+        'fullName', 'registerNumber', 'studentId', 'email', 'phone',
+        'department', 'course', 'academicYear', 'year', 'section',
+        'gender', 'dob', 'address', 'profileImage', 'status',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        isValidString(data.fullName, 1, 120) &&
+        isValidString(data.registerNumber, 1, 50) &&
+        isValidString(data.studentId, 1, 50) &&
+        isValidEmail(data.email) &&
+        isValidString(data.phone, 5, 30) &&
+        isValidString(data.department, 1, 100) &&
+        isValidOptionalString(data, 'course', 0, 100) &&
+        isValidString(data.academicYear, 1, 30) &&
+        isValidString(data.year, 1, 30) &&
+        isValidOptionalString(data, 'section', 0, 20) &&
+        isValidString(data.gender, 1, 30) &&
+        isValidString(data.dob, 1, 30) &&
+        isValidString(data.address, 1, 500) &&
+        isValidOptionalString(data, 'profileImage', 0, 500000) &&
+        data.status in ['Active', 'Inactive'] &&
+        isValidString(data.ownerUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection: private user profiles (contains PII such as email)
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+
+      allow create: if isAuthenticated() &&
+        isOwner(userId) &&
+        uidUnchanged(userId) &&
+        request.resource.data.role == 'staff' &&
+        isRecent(request.resource.data.createdAt) &&
+        isValidUser(request.resource.data, userId);
+
+      allow update: if isAuthenticated() &&
+        isOwner(userId) &&
+        uidNotModified() &&
+        request.resource.data.role == resource.data.role &&
+        areImmutableFieldsUnchanged(['uid', 'role', 'createdAt']) &&
+        isValidUser(request.resource.data, userId);
+
+      allow delete: if false;
+    }
+
+    // Students collection: campus student records scoped by ownerUid or admin
+    match /students/{docId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated() &&
+        (request.resource.data.ownerUid == request.auth.uid || isAdmin()) &&
+        isRecent(request.resource.data.createdAt) &&
+        isRecent(request.resource.data.updatedAt) &&
+        isValidStudent(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || isAdmin()) &&
+        areImmutableFieldsUnchanged(['ownerUid', 'createdAt']) &&
+        isRecent(request.resource.data.updatedAt) &&
+        isValidStudent(request.resource.data);
+
+      allow delete: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // Default deny all other documents and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -13,7 +13,9 @@ const EMPTY_FORM = {
   email: '',
   phone: '',
   department: '',
+  course: '',
   academicYear: '',
+  section: '',
   gender: '',
   dob: '',
   address: '',
@@ -254,6 +256,21 @@ export default function StudentForm({
         </div>
 
         <div className="form-field">
+          <label className="form-label" htmlFor="course">
+            Course / Program
+          </label>
+          <input
+            id="course"
+            name="course"
+            type="text"
+            className="form-input"
+            placeholder="e.g. B.Tech IT"
+            value={formData.course}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div className="form-field">
           <label className="form-label" htmlFor="academicYear">
             Academic Year<span className="form-label__req">*</span>
           </label>
@@ -274,6 +291,21 @@ export default function StudentForm({
           {errors.academicYear && (
             <span className="form-error">{errors.academicYear}</span>
           )}
+        </div>
+
+        <div className="form-field">
+          <label className="form-label" htmlFor="section">
+            Section
+          </label>
+          <input
+            id="section"
+            name="section"
+            type="text"
+            className="form-input"
+            placeholder="e.g. A"
+            value={formData.section}
+            onChange={handleChange}
+          />
         </div>
 
         <div className="form-field">

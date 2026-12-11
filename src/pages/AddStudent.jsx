@@ -8,9 +8,9 @@ export default function AddStudent() {
   const { students, addStudent } = useStudents();
   const [lastAdded, setLastAdded] = useState(null);
 
-  const handleRegister = (studentData) => {
-    const created = addStudent(studentData);
-    setLastAdded(created);
+  const handleRegister = async (studentData) => {
+    const created = await addStudent(studentData);
+    if (created) setLastAdded(created);
   };
 
   return (

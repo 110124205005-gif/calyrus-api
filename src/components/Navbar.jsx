@@ -2,11 +2,17 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Menu, Search, Bell } from 'lucide-react';
 import { useStudents } from '../context/StudentContext';
+import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/validation';
 
 export default function Navbar({ onOpenSidebar }) {
   const navigate = useNavigate();
   const { students, settings, globalSearch, setGlobalSearch } = useStudents();
+  const { userProfile } = useAuth();
+  const displayName = userProfile?.fullName || settings.adminProfile.name;
+  const displayRole = userProfile?.role
+    ? userProfile.role.charAt(0).toUpperCase() + userProfile.role.slice(1)
+    : settings.adminProfile.role;
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef(null);
 
@@ -52,7 +58,7 @@ export default function Navbar({ onOpenSidebar }) {
         </button>
 
         <div className="navbar__welcome">
-          <h2>Welcome back, {settings.adminProfile.name.split(' ')[0]}</h2>
+          <h2>Welcome back, {displayName.split(' ')[0]}</h2>
           <p className="navbar__date">{formattedDate}</p>
         </div>
       </div>
@@ -104,11 +110,11 @@ export default function Navbar({ onOpenSidebar }) {
 
         <div className="navbar__profile">
           <div className="navbar__avatar">
-            {getInitials(settings.adminProfile.name)}
+            {getInitials(displayName)}
           </div>
           <div className="navbar__profile-info">
-            <span className="navbar__profile-name">{settings.adminProfile.name}</span>
-            <span className="navbar__profile-role">{settings.adminProfile.role}</span>
+            <span className="navbar__profile-name">{displayName}</span>
+            <span className="navbar__profile-role">{displayRole}</span>
           </div>
         </div>
       </div>

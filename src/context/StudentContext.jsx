@@ -1,33 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { loadSettings, saveSettings } from '../utils/storage';
+import { useAuth } from './AuthContext';
 import {
-  loadStudents,
-  saveStudents,
-  loadSettings,
-  saveSettings,
-  loadAuthSession,
-  saveAuthSession,
-} from '../utils/storage';
+  fetchStudentsApi,
+  createStudentApi,
+  updateStudentApi,
+  deleteStudentApi,
+} from '../services/api';
 
 const StudentContext = createContext(null);
 
 export function StudentProvider({ children }) {
-  const [students, setStudents] = useState(() => loadStudents());
+  const { currentUser, authLoading } = useAuth();
+  const [students, setStudents] = useState([]);
+  const [studentsLoading, setStudentsLoading] = useState(true);
+  const [studentsError, setStudentsError] = useState('');
   const [settings, setSettings] = useState(() => loadSettings());
-  const [auth, setAuth] = useState(() => loadAuthSession());
   const [globalSearch, setGlobalSearch] = useState('');
   const [toasts, setToasts] = useState([]);
 
   useEffect(() => {
-    saveStudents(students);
-  }, [students]);
-
-  useEffect(() => {
     saveSettings(settings);
   }, [settings]);
-
-  useEffect(() => {
-    saveAuthSession(auth);
-  }, [auth]);
 
   const showToast = useCallback((message, type = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -37,40 +31,83 @@ export function StudentProvider({ children }) {
     }, 3400);
   }, []);
 
+  const refreshStudents = useCallback(async () => {
+    if (!currentUser) {
+      setStudents([]);
+      setStudentsLoading(false);
+      setStudentsError('');
+      return;
+    }
+
+    setStudentsLoading(true);
+    setStudentsError('');
+    try {
+      const list = await fetchStudentsApi({ limit: 100 });
+      setStudents(list);
+    } catch (err) {
+      console.error('API fetchStudents error:', err);
+      setStudentsError(err.message || 'Unable to load student records from API.');
+      showToast(err.message || 'Failed to connect to Calyra API.', 'error');
+    } finally {
+      setStudentsLoading(false);
+    }
+  }, [currentUser, showToast]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      refreshStudents();
+    }
+  }, [authLoading, refreshStudents]);
+
   const addStudent = useCallback(
-    (studentData) => {
-      const newStudent = {
-        ...studentData,
-        id: `stu-${Date.now()}`,
-        status: studentData.status || 'Active',
-        registeredAt: new Date().toISOString(),
-      };
-      setStudents((prev) => [newStudent, ...prev]);
-      showToast(`${newStudent.fullName} has been registered successfully.`);
-      return newStudent;
+    async (studentData) => {
+      try {
+        const created = await createStudentApi(studentData);
+        setStudents((prev) => [created, ...prev]);
+        showToast(`${created.fullName} has been registered successfully.`);
+        return created;
+      } catch (err) {
+        console.error('API createStudent error:', err);
+        showToast(err.message || 'Failed to register student.', 'error');
+        return null;
+      }
     },
     [showToast]
   );
 
   const updateStudent = useCallback(
-    (id, updatedFields) => {
-      setStudents((prev) =>
-        prev.map((student) =>
-          student.id === id ? { ...student, ...updatedFields } : student
-        )
-      );
-      showToast('Student record updated successfully.');
+    async (id, updatedFields) => {
+      try {
+        const updated = await updateStudentApi(id, updatedFields);
+        setStudents((prev) =>
+          prev.map((student) => (student.id === id ? updated : student))
+        );
+        showToast('Student record updated successfully.');
+        return updated;
+      } catch (err) {
+        console.error('API updateStudent error:', err);
+        showToast(err.message || 'Failed to update student record.', 'error');
+        return null;
+      }
     },
     [showToast]
   );
 
   const deleteStudent = useCallback(
-    (id) => {
+    async (id) => {
       const target = students.find((s) => s.id === id);
-      setStudents((prev) => prev.filter((student) => student.id !== id));
-      showToast(
-        target ? `Removed ${target.fullName} from records.` : 'Student record deleted.'
-      );
+      try {
+        await deleteStudentApi(id);
+        setStudents((prev) => prev.filter((student) => student.id !== id));
+        showToast(
+          target ? `Removed ${target.fullName} from records.` : 'Student record deleted.'
+        );
+        return true;
+      } catch (err) {
+        console.error('API deleteStudent error:', err);
+        showToast(err.message || 'Failed to delete student record.', 'error');
+        return false;
+      }
     },
     [students, showToast]
   );
@@ -83,25 +120,14 @@ export function StudentProvider({ children }) {
     [showToast]
   );
 
-  const login = useCallback(
-    (email) => {
-      setAuth({ isAuthenticated: true, email });
-      showToast('Welcome back to CALYRUS.');
-    },
-    [showToast]
-  );
-
-  const logout = useCallback(() => {
-    setAuth({ isAuthenticated: false });
-    showToast('Signed out of CALYRUS.');
-  }, [showToast]);
-
   return (
     <StudentContext.Provider
       value={{
         students,
+        studentsLoading,
+        studentsError,
+        refreshStudents,
         settings,
-        auth,
         globalSearch,
         setGlobalSearch,
         toasts,
@@ -110,8 +136,6 @@ export function StudentProvider({ children }) {
         updateStudent,
         deleteStudent,
         updateSettings,
-        login,
-        logout,
       }}
     >
       {children}
